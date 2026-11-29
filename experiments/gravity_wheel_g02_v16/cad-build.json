@@ -1,5 +1,5 @@
 {
-  "version": "GW02-V16B",
+  "version": "GW02-V16C",
   "auto": true,
   "command": [
     "python",
@@ -22,5 +22,5 @@
     "joiner.stl"
   ],
   "timeout": 1200,
-  "description": "Track-first GW02 bench geometry; longer input leverage and outward fixed pin, no roller. Not a complete printable plate."
+  "description": "Track-first GW02 bench geometry; valid raw rotor split, revised guard termination, outward fixed pin. Not a complete printable plate."
 }
