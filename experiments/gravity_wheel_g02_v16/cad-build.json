@@ -1,5 +1,5 @@
 {
-  "version": "GW02-V16C",
+  "version": "GW02-V16D",
   "auto": true,
   "command": [
     "python",
@@ -22,5 +22,5 @@
     "joiner.stl"
   ],
   "timeout": 1200,
-  "description": "Track-first GW02 bench geometry; valid raw rotor split, revised guard termination, outward fixed pin. Not a complete printable plate."
+  "description": "Lightweight octagonal rotor with side and hub relief, unchanged ball support plane. Bench geometry; not a complete print plate."
 }
