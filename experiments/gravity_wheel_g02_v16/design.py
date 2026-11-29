@@ -1,4 +1,4 @@
-"""GW02-V16A: track-first radial wheel and ball-triggered pawl.
+"""GW02-V16B: track-first radial wheel and ball-triggered pawl.
 Bench geometry only: fixed guide/guard mount and DUPLO ports are not finished.
 All coordinates mm. X radial, Y shaft, Z tangential, origin at wheel axis.
 """
@@ -16,7 +16,7 @@ from brickcad.course_section_profiles import (
 )
 from brickcad.verify import mesh_check
 
-VERSION = "GW02-V16A"
+VERSION = "GW02-V16B"
 R = 56.
 GUARD_R = 57.
 GUARD_OUT = 60.
@@ -25,13 +25,15 @@ BLIND = 14.
 RELIEF = 1.
 BALL_R = BALL_TRACK.ball_diameter / 2
 TILT = 35.
-PIVOT = (30., 18.)
-TRIGGER = (21., 0.)
-PAWL = (30., -6.)
-COUNTER = (10., 20.)
-COUNTER_R = 8.
-FIXED_PIN = (30., -11.)
-RELEASE = 11.
+PIVOT = (44., 22.)
+TRIGGER = (23.5, 0.)
+PAWL = (44., 2.)
+COUNTER = (30., 25.)
+COUNTER_R = 7.
+RETURN_STOP = (30., 16.45)
+FIXED_PIN = (43.7, 2. - math.sqrt(5.**2 - .3**2))
+# Small locking-side bias protects against premature release.
+RELEASE = 20.
 TRIGGER_R = 2.5
 PAWL_R = 2.5
 PIN_R = 2.5
@@ -92,7 +94,9 @@ def rotor_halves():
     envelope=cyl(R,32.,0,-16.,0)
     arm=box(48.,32.,32.,32.,0,0)
     hub=cyl(13.,32.,0,-16.,0)
-    boss=cyl(4.,8.,PIVOT[0],8.,PIVOT[1])
+    boss=capsule((PIVOT[0],14.),PIVOT,4.,8.,16.)
+    stop_boss=cyl(3.2,8.,RETURN_STOP[0],8.,RETURN_STOP[1])
+    boss=boss.fuse(stop_boss)
     body=(arm.fuse(rot(arm,180)).fuse(hub)
           .fuse(boss).fuse(rot(boss,180)).intersect(envelope).clean())
     bore=pocket_void()
@@ -101,10 +105,14 @@ def rotor_halves():
     # The pivot hole is outside the ball running volume.
     rear_cuts=[]
     for a in (0.,180.):
-        slot=capsule(TRIGGER,rotated_point(TRIGGER,RELEASE,PIVOT),TRIGGER_R+.45,7.,17.)
+        points=[rotated_point(TRIGGER,angle,PIVOT) for angle in range(0,21,2)]
+        # Follow the actual swept arc, rather than a single chord.
+        slot=capsule(points[0],points[1],TRIGGER_R+.55,6.,17.)
+        for u,v in zip(points[1:],points[2:]):
+            slot=slot.fuse(capsule(u,v,TRIGGER_R+.55,6.,17.))
         pivot_hole=cyl(2.25,9.,PIVOT[0],8.,PIVOT[1])
         # Rest stop for the gravity-return counterweight (nominal contact).
-        stop_hole=cyl(1.65,8.,10.,9.,10.45)
+        stop_hole=cyl(1.65,8.,RETURN_STOP[0],9.,RETURN_STOP[1])
         rear_cuts.extend(rot(s,a) for s in (slot,pivot_hole,stop_hole))
     for cut in rear_cuts:
         body=body.cut(cut)
@@ -127,7 +135,7 @@ def pivot_pin():
         cyl(3.5,2.,PIVOT[0],21.,PIVOT[1])).clean()
 
 def return_stop():
-    return cyl(1.55,11.,10.,9.,10.45).fuse(cyl(3.,2.,10.,20.,10.45)).clean()
+    return cyl(1.55,11.,RETURN_STOP[0],9.,RETURN_STOP[1]).fuse(cyl(3.,2.,RETURN_STOP[0],20.,RETURN_STOP[1])).clean()
 
 def fixed_latch():
     # Rear fixture, fixed pin shares ONLY the pawl tip's axial plane.
@@ -176,8 +184,8 @@ def checks():
     l=lever()
     fixed=fixed_parts()
     result={}
-    result["parts_valid"] = all(s.isValid() and len(s.Solids())==1
-                               for s in (*halves,l,*fixed.values()))
+    for name,s in {"rotor_front":halves[0],"rotor_rear":halves[1],"lever":l,**fixed}.items():
+        result["part_valid_"+name] = s.isValid() and len(s.Solids())==1
     result["shared_nominal_mouth"] = abs(radius_at(55.)-BALL_TRACK.radius)<1e-8
     result["ball_clear_inside"] = all(
         assembled.intersect(ball(x)).Volume()<.1
@@ -187,9 +195,11 @@ def checks():
     result["ball_fully_inside_before_trigger"] = trigger_ball_center(0.)+BALL_R<R-5.
     result["trigger_travel_before_blind_end"] = trigger_ball_center(RELEASE)>BLIND+BALL_R
     result["trigger_stays_above_blind_wall"] = rotated_point(TRIGGER,RELEASE,PIVOT)[0]-TRIGGER_R>BLIND
-    result["released_pawl_radial_clearance"] = math.hypot(*FIXED_PIN)-math.hypot(*rotated_point(PAWL,RELEASE,PIVOT))>PAWL_R+PIN_R
+    result["released_pawl_radial_clearance"] = math.hypot(*FIXED_PIN)-math.hypot(*rotated_point(PAWL,RELEASE,PIVOT))>PAWL_R+PIN_R+1.2
+    tx,tz=rotated_point(TRIGGER,RELEASE,PIVOT)
+    result["floor_ball_can_release_before_blind_wall"] = tx+math.sqrt((BALL_R+TRIGGER_R)**2-(tz+1.74)**2)>BLIND+BALL_R+.5
     # Check the actual lever against the rotor throughout its stroke.
-    for a in (0.,3.,6.,9.,11.):
+    for a in range(0,21,2):
         result[f"lever_rotor_clear_{a}"] = assembled.intersect(rot(l,a,PIVOT)).Volume()<.1
     result["pin_blocks_clockwise"] = fixed["fixed_latch"].intersect(
         rotor_at(l,1.)).Volume()>.1
