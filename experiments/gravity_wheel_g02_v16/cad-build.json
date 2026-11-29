@@ -1,10 +1,10 @@
 {
-  "version": "GW02-V16D",
+  "version": "GW02-V16E",
   "auto": true,
   "command": [
     "python",
     "-m",
-    "experiments.gravity_wheel_g02_v16.design",
+    "experiments.gravity_wheel_g02_v16.prototype",
     "--out",
     "{out}"
   ],
@@ -14,13 +14,14 @@
     "lever.stl",
     "pivot_pin.stl",
     "return_stop.stl",
-    "fixed_latch.stl",
-    "guard.stl",
-    "entry_guide.stl",
-    "exit_guide.stl",
+    "joiner.stl",
     "axle.stl",
-    "joiner.stl"
+    "stand_front.stl",
+    "stand_rear.stl",
+    "guard_mount.stl",
+    "entry_adapter.stl",
+    "exit_adapter.stl"
   ],
   "timeout": 1200,
-  "description": "Lightweight octagonal rotor with side and hub relief, unchanged ball support plane. Bench geometry; not a complete print plate."
+  "description": "V16D rotor plus E31 support and horizontal course adapters; preliminary full assembly, not yet support-free or single-plate verified."
 }
