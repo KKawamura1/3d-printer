@@ -1,0 +1,26 @@
+{
+  "version": "GW02-V16A",
+  "auto": true,
+  "command": [
+    "python",
+    "-m",
+    "experiments.gravity_wheel_g02_v16.design",
+    "--out",
+    "{out}"
+  ],
+  "stl": [
+    "rotor_front.stl",
+    "rotor_rear.stl",
+    "lever.stl",
+    "pivot_pin.stl",
+    "return_stop.stl",
+    "fixed_latch.stl",
+    "guard.stl",
+    "entry_guide.stl",
+    "exit_guide.stl",
+    "axle.stl",
+    "joiner.stl"
+  ],
+  "timeout": 1200,
+  "description": "Track-first GW02 bench geometry; not a complete printable plate. Inspect report.json for failed checks."
+}
