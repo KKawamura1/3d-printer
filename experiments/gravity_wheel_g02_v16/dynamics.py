@@ -74,11 +74,11 @@ def simulate(p=Parameters()):
                 final_ball_radius_mm=r*1000,
                 axle_loss_mJ=wa*1000,guard_loss_mJ=wg*1000)
 
-def cad_solid_properties():
+def cad_solid_properties(*, lightweight=True):
     """Exact CAD solid volume and axis inertia; not actual infill mass."""
     from experiments.gravity_wheel_g02_v16 import design as d
     import cadquery as cq
-    moving=list(d.rotor_halves())
+    moving=list(d.rotor_halves(lightweight=lightweight))
     for a in (0.,180.):
         moving.extend(d.rot(s,a) for s in (d.lever(),d.pivot_pin(),d.return_stop()))
     moving.extend(d.cyl(1.75,32.,x,-16.,z) for x,z in d.JOIN)
@@ -114,4 +114,5 @@ if __name__=="__main__":
     report={"model":"reduced-order, assumed friction and inertia", "cases":sweep()}
     if args.cad:
         report["cad_solid"]=cad_solid_properties()
+        report["cad_baseline"]=cad_solid_properties(lightweight=False)
     print(json.dumps(report,indent=2))
