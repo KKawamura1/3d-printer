@@ -1,5 +1,5 @@
 {
-  "version": "WM01-V2",
+  "version": "WM01-V3",
   "auto": true,
   "command": [
     "python",
@@ -9,7 +9,7 @@
     "{out}"
   ],
   "stl": [
-    "WM01-V2.stl"
+    "WM01-V3.stl"
   ],
   "timeout": 1200
 }
