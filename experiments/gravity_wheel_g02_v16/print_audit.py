@@ -8,6 +8,7 @@ means a pass is only a screening result, not proof of no support toolpaths.
 """
 import argparse
 import json
+from pathlib import Path
 import numpy as np
 from scipy.ndimage import label, distance_transform_edt
 
@@ -62,13 +63,29 @@ def main():
     from . import print_split as p, design as d
     parser=argparse.ArgumentParser()
     parser.add_argument("--part",action="append",default=[])
+    parser.add_argument("--out",default="build/gw02-v16f-audit")
     args=parser.parse_args()
+    from brickcad.verify import mesh_check
+    import cadquery as cq
+    out=Path(args.out)
+    out.mkdir(parents=True,exist_ok=True)
     results={}
     for name,(shape,angle,count) in p.proposed_print_parts().items():
         if args.part and name not in args.part:
             continue
-        results[name]=audit(d.flat(shape,angle))
-        print(name,json.dumps(results[name]),flush=True)
+        printed=d.flat(shape,angle)
+        path=out/(name+".stl")
+        cq.exporters.export(printed,str(path),tolerance=.065,angularTolerance=.15)
+        result=audit(printed)
+        mesh=mesh_check(path)
+        bb=printed.BoundingBox()
+        result.update(mesh_passed=bool(mesh["passed"]),quantity=count,
+                      bounds_mm=[bb.xlen,bb.ylen,bb.zlen])
+        result["passed"]=result["passed"] and result["mesh_passed"] and max(result["bounds_mm"])<=180.
+        results[name]=result
+        # Persist after every part, including failures.
+        (out/"audit.json").write_text(json.dumps(results,indent=2)+"\n")
+        print(name,json.dumps(result),flush=True)
     if not results or not all(r["passed"] for r in results.values()):
         raise SystemExit(1)
 
