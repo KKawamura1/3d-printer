@@ -105,7 +105,7 @@ def arm_envelope(lightweight=True):
             (h,f),(f,h),(-f,h),(-h,f))
     return cq.Workplane("YZ",origin=(8.,0,0)).polyline(points).close().extrude(48.).val()
 
-def rotor_halves(*, lightweight=True):
+def rotor_halves(*, lightweight=True, print_relief=False):
     # Symmetric two-pocket rotor; the outer faces at Y=+-16 remain flat.
     envelope=cyl(R,32.,0,-16.,0)
     arm=arm_envelope(lightweight)
@@ -129,7 +129,13 @@ def rotor_halves(*, lightweight=True):
         pivot_hole=cyl(2.25,9.,PIVOT[0],8.,PIVOT[1])
         # Rest stop for the gravity-return counterweight (nominal contact).
         stop_hole=cyl(1.65,8.,RETURN_STOP[0],9.,RETURN_STOP[1])
-        rear_cuts.extend(rot(s,a) for s in (slot,pivot_hole,stop_hole))
+        cuts=[slot,pivot_hole,stop_hole]
+        if print_relief:
+            # Taper only beyond the original insertion depths. Preserve
+            # the cylindrical bearing/press-fit surfaces themselves.
+            for (x,z),y,r in ((PIVOT,8.,2.25),(RETURN_STOP,9.,1.65)):
+                cuts.append(cq.Solid.makeCone(r,.05,r,vec(x,y,z),vec(0,-1,0)))
+        rear_cuts.extend(rot(s,a) for s in cuts)
     for cut in rear_cuts:
         body=body.cut(cut)
     for x,z in JOIN:
