@@ -28,7 +28,8 @@ TILT = 35.
 PIVOT = (30., 18.)
 TRIGGER = (21., 0.)
 PAWL = (30., -6.)
-COUNTER = (10., 18.)
+COUNTER = (10., 20.)
+COUNTER_R = 8.
 FIXED_PIN = (30., -11.)
 RELEASE = 11.
 TRIGGER_R = 2.5
@@ -116,7 +117,7 @@ def lever():
     # The flat lever lives entirely outside the rotating track (Y17..20).
     # Only its rounded trigger finger extends into the blind end.
     links=[capsule(PIVOT,p,2.7,17.,20.) for p in (TRIGGER,PAWL,COUNTER)]
-    s=links[0].fuse(*links[1:]).fuse(cyl(6.,3.,COUNTER[0],17.,COUNTER[1]))
+    s=links[0].fuse(*links[1:]).fuse(cyl(COUNTER_R,3.,COUNTER[0],17.,COUNTER[1]))
     s=s.fuse(cyl(TRIGGER_R,23.,TRIGGER[0],-3.,TRIGGER[1]))
     s=s.fuse(cyl(PAWL_R,7.,PAWL[0],19.,PAWL[1]))
     return s.cut(cyl(2.45,5.,PIVOT[0],16.,PIVOT[1])).clean()
@@ -212,8 +213,9 @@ def checks():
     for a,guide_name in ((0.,"entry_guide"),(180.,"exit_guide")):
         obstacles=rotor_at(assembled,a).fuse(fixed[guide_name]).fuse(fixed["guard"])
         for x in range(42,81,2):
-            result[f"handoff_{guide_name}_{x}"] = obstacles.intersect(
-                rotor_at(ball(float(x)),a)).Volume()<.1
+            for offset in (0., -.70 if a==0. else .70):
+                result[f"handoff_{guide_name}_{x}_{offset}"] = obstacles.intersect(
+                    rotor_at(ball(float(x),offset),a)).Volume()<.1
     # Check the sign of the gravity return moment near the entry index.
     com=l.Center()
     result["gravity_return_near_entry"] = all(
