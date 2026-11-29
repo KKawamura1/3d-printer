@@ -30,7 +30,7 @@ TRIGGER = (20., 0.)
 PAWL = (30., -6.)
 COUNTER = (10., 18.)
 FIXED_PIN = (30., -11.)
-RELEASE = 15.
+RELEASE = 11.
 TRIGGER_R = 2.5
 PAWL_R = 2.5
 PIN_R = 2.5
@@ -185,8 +185,10 @@ def checks():
     result["halves_do_not_overlap"] = halves[0].intersect(halves[1]).Volume()<.01
     result["ball_fully_inside_before_trigger"] = trigger_ball_center(0.)+BALL_R<R-5.
     result["trigger_travel_before_blind_end"] = trigger_ball_center(RELEASE)>BLIND+BALL_R
+    result["trigger_stays_above_blind_wall"] = rotated_point(TRIGGER,RELEASE,PIVOT)[0]-TRIGGER_R>BLIND
+    result["released_pawl_radial_clearance"] = math.hypot(*FIXED_PIN)-math.hypot(*rotated_point(PAWL,RELEASE,PIVOT))>PAWL_R+PIN_R
     # Check the actual lever against the rotor throughout its stroke.
-    for a in (0.,3.,6.,9.,12.,15.):
+    for a in (0.,3.,6.,9.,11.):
         result[f"lever_rotor_clear_{a}"] = assembled.intersect(rot(l,a,PIVOT)).Volume()<.1
     result["pin_blocks_clockwise"] = fixed["fixed_latch"].intersect(
         rotor_at(l,1.)).Volume()>.1
