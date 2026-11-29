@@ -22,5 +22,5 @@
     "joiner.stl"
   ],
   "timeout": 1200,
-  "description": "Track-first GW02 bench geometry; not a complete printable plate. Inspect report.json for failed checks."
+  "description": "Track-first GW02 bench geometry; 11-degree latch stroke. Not a complete printable plate. Inspect report.json."
 }
