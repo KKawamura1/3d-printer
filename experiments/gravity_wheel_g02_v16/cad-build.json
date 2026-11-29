@@ -1,0 +1,27 @@
+{
+  "version": "GW02-V16E",
+  "auto": true,
+  "command": [
+    "python",
+    "-m",
+    "experiments.gravity_wheel_g02_v16.prototype",
+    "--out",
+    "{out}"
+  ],
+  "stl": [
+    "rotor_front.stl",
+    "rotor_rear.stl",
+    "lever.stl",
+    "pivot_pin.stl",
+    "return_stop.stl",
+    "joiner.stl",
+    "axle.stl",
+    "stand_front.stl",
+    "stand_rear.stl",
+    "guard_mount.stl",
+    "entry_adapter.stl",
+    "exit_adapter.stl"
+  ],
+  "timeout": 1200,
+  "description": "V16D rotor plus E31 support and horizontal course adapters; preliminary full assembly, not yet support-free or single-plate verified."
+}

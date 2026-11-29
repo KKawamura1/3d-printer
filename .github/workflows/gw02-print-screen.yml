@@ -1,0 +1,34 @@
+name: GW02 V16F print screening
+on:
+  pull_request:
+    paths:
+      - 'experiments/gravity_wheel_g02_v16/**'
+      - 'brickcad/**'
+      - 'requirements.txt'
+      - '.github/workflows/gw02-print-screen.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: gw02-print-screen-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+      - run: pip install -r requirements.txt scipy==1.16.3
+      - name: Audit exact CAD print poses and exported meshes
+        run: python -m experiments.gravity_wheel_g02_v16.print_audit
+      - name: Upload diagnostic report, not unapproved printable STL
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gw02-v16f-print-screen
+          path: build/gw02-v16f-audit/audit.json
+          if-no-files-found: warn
