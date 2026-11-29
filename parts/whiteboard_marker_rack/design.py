@@ -4,7 +4,7 @@ from pathlib import Path
 import argparse, json, math, hashlib, struct
 import cadquery as cq
 
-PART_ID = 'WM01-V1'
+PART_ID = 'WM01-V2'
 
 @dataclass(frozen=True)
 class Rack:
@@ -15,11 +15,15 @@ class Rack:
     angle: float = 15.
     cols: int = 3
     rows: int = 4
-    wall: float = 2.4
-    web: float = 4.
-    back: float = 3.
-    entry: float = .8
+    wall: float = 2.1
+    web: float = 2.6
+    back: float = 2.4
+    entry: float = .5
     header: float = 7.
+    side_window_fraction: float = .78
+    vertical_window_fraction: float = .68
+    rear_band: float = 5.
+    front_band: float = 6.
 
     def __post_init__(self):
         if any(not math.isfinite(v) or v <= 0 for v in asdict(self).values()):
@@ -30,6 +34,12 @@ class Rack:
             raise ValueError('Invalid angle or grip length')
         if self.wall < self.entry+1.5 or self.web < 2*self.entry+1.5 or self.back < 2 or self.header < 6:
             raise ValueError('Insufficient walls')
+        if not .2 <= self.side_window_fraction <= .8 or not .2 <= self.vertical_window_fraction <= .75:
+            raise ValueError('Invalid window fraction')
+        if self.opening*self.vertical_window_fraction >= self.marker_diameter-2 or self.projected*self.side_window_fraction >= self.marker_diameter-1:
+            raise ValueError('Window too wide for assumed circular marker envelope')
+        if min(self.rear_band,self.front_band)<4 or self.depth-self.rear_band-self.front_band < 2*max(self.projected*self.side_window_fraction/2/(1-math.tan(self.radians)),self.opening*self.vertical_window_fraction/2)+4:
+            raise ValueError('Insufficient length for tapered windows')
         if max(self.width,self.height,self.depth)>180:
             raise ValueError('Exceeds A1 mini nominal envelope')
 
@@ -61,6 +71,18 @@ def rectangle(x,y,z,w,h):
     return cq.Workplane('XY',origin=(x,y,z)).rect(w,h).val()
 
 
+def window_polygon(p, center, half, slope):
+    """Pointed ends reduce print overhang: edge slope <= 1 in print Z."""
+    a=p.rear_band; b=p.depth-p.front_band
+    ramp=half/(1-abs(slope))
+    return [(center+slope*a,a),
+            (center+slope*(a+ramp)+half,a+ramp),
+            (center+slope*(b-ramp)+half,b-ramp),
+            (center+slope*b,b),
+            (center+slope*(b-ramp)-half,b-ramp),
+            (center+slope*(a+ramp)-half,a+ramp)]
+
+
 def build(p=Rack(), *, label=PART_ID):
     # Installed: print Y is up, print Z is outward. A rising centerline
     # toward the opening means gravity pulls the marker toward the board.
@@ -73,6 +95,14 @@ def build(p=Rack(), *, label=PART_ID):
     if label:
         cutter=cq.Workplane('XY',origin=(0,p.rear_height+p.shift(p.depth)-p.header/2-p.wall/2,p.depth)).text(label,3.5,-.45,combine=False).val()
         body=body.cut(cutter)
+    # Cross-cut long windows through the grid. Preserve the front ring,
+    # rear mounting plate, and four continuous corner rails per channel.
+    for y in sorted({y for x,y in p.centers()}):
+        poly=window_polygon(p,y,p.projected*p.side_window_fraction/2,math.tan(p.radians))
+        body=body.cut(cq.Workplane('YZ',origin=(-p.width/2-1,0,0)).polyline(poly).close().extrude(p.width+2).val())
+    for x in sorted({x for x,y in p.centers()}):
+        poly=window_polygon(p,x,p.opening*p.vertical_window_fraction/2,0)
+        body=body.cut(cq.Workplane('XZ',origin=(0,p.height+1,0)).polyline(poly).close().extrude(p.height+2).val())
     return body.clean()
 
 
@@ -81,7 +111,7 @@ def checks(shape,p):
     bb=shape.BoundingBox()
     a=p.radians
     axis=cq.Vector(0,math.sin(a),math.cos(a))
-    clear=[]; stopped=[]; oversize=[]; floors=[]
+    clear=[]; stopped=[]; oversize=[]; floors=[]; rails=[]; windows=[]
     for x,y in p.centers():
         r=p.marker_diameter/2
         z=p.back+r*math.sin(a)+.1
@@ -93,11 +123,17 @@ def checks(shape,p):
         big=cq.Solid.makeCylinder(p.opening/2+.5,10,cq.Vector(x,y+p.shift(p.depth-12),p.depth-12),axis)
         oversize.append(shape.intersect(big).Volume()>tol)
         floors.append(shape.isInside(cq.Vector(x,y,.5)))
+        mid=(p.rear_band+p.depth-p.front_band)/2
+        half=p.opening*p.vertical_window_fraction/2
+        for sign in (-1,1):
+            rails.append(shape.isInside(cq.Vector(x+sign*(half+p.opening/2)/2,y+p.shift(mid)-p.projected/2-.3,mid)))
+        windows.append(not shape.isInside(cq.Vector(x,y+p.shift(mid)-p.projected/2-.3,mid)))
     return dict(valid_brep=shape.isValid(),one_solid=len(shape.Solids())==1,
                 fits_a1_mini=max(bb.xlen,bb.ylen,bb.zlen)<=180,
                 flat_back=abs(bb.zmin)<tol and all(floors),
                 slot_sweep_clear=all(clear),blind_stops=all(stopped),
-                oversize_negative=all(oversize),gravity_direction=p.shift(p.depth)>0)
+                oversize_negative=all(oversize),gravity_direction=p.shift(p.depth)>0,
+                support_rails=all(rails),open_windows=all(windows))
 
 
 def remove_collapsed_triangles(path):
@@ -134,6 +170,7 @@ def export(out,p=Rack()):
                 version=label,parameters=asdict(p),checks=result,mesh=mesh,physical_fit_validated=False,
                 source_sha256=hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
                 dimensions_mm=[p.width,p.height,p.depth],collapsed_stl_triangles_removed=removed,
+                solid_volume_mm3=shape.Volume(),solid_pla_mass_g=shape.Volume()*.00124,
                 limitations=['Marker envelope unmeasured; gravity/friction and slicing unverified.',
                              'Flat mounting back only; magnetic attachment not designed or validated.'])
     (out/'report.json').write_text(json.dumps(report,indent=2)+'\n')
