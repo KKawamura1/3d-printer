@@ -1,4 +1,4 @@
-"""GW02-V16C: track-first radial wheel and ball-triggered pawl.
+"""GW02-V16D: track-first radial wheel and ball-triggered pawl.
 Bench geometry only: fixed guide/guard mount and DUPLO ports are not finished.
 All coordinates mm. X radial, Y shaft, Z tangential, origin at wheel axis.
 """
@@ -16,7 +16,7 @@ from brickcad.course_section_profiles import (
 )
 from brickcad.verify import mesh_check
 
-VERSION = "GW02-V16C"
+VERSION = "GW02-V16D"
 R = 56.
 GUARD_R = 57.
 GUARD_OUT = 60.
@@ -41,6 +41,11 @@ BORE_R = 2.85
 AXLE_R = 2.45
 JOIN = ((7., 7.), (7., -7.), (-7., 7.), (-7., -7.))
 JOIN_HOLE_R = 1.8
+CORNER_FLAT = 6.
+WINDOW_R = 4.
+WINDOW_POINTS = ((34.,0.),(46.,0.))
+HUB_RELIEF_POINTS = ((0.,8.7),(0.,-8.7),(8.7,0.),(-8.7,0.))
+HUB_RELIEF_R = 2.5
 
 def vec(x, y, z):
     return cq.Vector(x, y, z)
@@ -89,10 +94,21 @@ def pocket_void():
     xs=(BLIND,20.,47.,48.,49.,50.,51.,52.,53.,58.)
     return cq.Solid.makeLoft([circle_wire(x,radius_at(x)) for x in xs],ruled=True)
 
-def rotor_halves():
+def arm_envelope(lightweight=True):
+    if not lightweight:
+        return box(48.,32.,32.,32.,0,0)
+    # 45-degree corner relief, flat outside face for bed adhesion.
+    # The inscribed distance at a diagonal is 22/sqrt(2)=15.56mm;
+    # the largest bore radius is 13.87mm -> nominal wall >=1.68mm.
+    h,f=HALF_WIDTH,CORNER_FLAT
+    points=((-h,-f),(-f,-h),(f,-h),(h,-f),
+            (h,f),(f,h),(-f,h),(-h,f))
+    return cq.Workplane("YZ",origin=(8.,0,0)).polyline(points).close().extrude(48.).val()
+
+def rotor_halves(*, lightweight=True):
     # Symmetric two-pocket rotor; the outer faces at Y=+-16 remain flat.
     envelope=cyl(R,32.,0,-16.,0)
-    arm=box(48.,32.,32.,32.,0,0)
+    arm=arm_envelope(lightweight)
     hub=cyl(13.,32.,0,-16.,0)
     boss=capsule((PIVOT[0],14.),PIVOT,4.,8.,16.)
     stop_boss=cyl(3.2,8.,RETURN_STOP[0],8.,RETURN_STOP[1])
@@ -118,6 +134,16 @@ def rotor_halves():
         body=body.cut(cut)
     for x,z in JOIN:
         body=body.cut(cyl(JOIN_HOLE_R,34.,x,-17.,z))
+    if lightweight:
+        # Side inspection windows are parallel to print Z, narrower than
+        # the ball, and remote from the trigger and pivot. Leave two 2mm
+        # strips of the 12mm-wide flat bed face beside each window.
+        window=capsule(*WINDOW_POINTS,WINDOW_R,-17.,17.)
+        body=body.cut(window).cut(rot(window,180))
+        # Four through holes in the central web; symmetric about the shaft.
+        # Preserve bearing bore, joiner holes and the blind end.
+        for x,z in HUB_RELIEF_POINTS:
+            body=body.cut(cyl(HUB_RELIEF_R,34.,x,-17.,z))
     # The unrefined split is valid. UnifySameDomain (.clean()) can corrupt
     # the rear shell's curved slot faces; preserve the exact raw BRep.
     halves=tuple(body.intersect(box(130.,16.,130.,0,s*8.,0))
