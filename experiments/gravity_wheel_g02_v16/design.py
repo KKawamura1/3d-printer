@@ -1,4 +1,4 @@
-"""GW02-V16B: track-first radial wheel and ball-triggered pawl.
+"""GW02-V16C: track-first radial wheel and ball-triggered pawl.
 Bench geometry only: fixed guide/guard mount and DUPLO ports are not finished.
 All coordinates mm. X radial, Y shaft, Z tangential, origin at wheel axis.
 """
@@ -16,7 +16,7 @@ from brickcad.course_section_profiles import (
 )
 from brickcad.verify import mesh_check
 
-VERSION = "GW02-V16B"
+VERSION = "GW02-V16C"
 R = 56.
 GUARD_R = 57.
 GUARD_OUT = 60.
@@ -118,8 +118,13 @@ def rotor_halves():
         body=body.cut(cut)
     for x,z in JOIN:
         body=body.cut(cyl(JOIN_HOLE_R,34.,x,-17.,z))
-    return tuple(body.intersect(box(130.,16.,130.,0,s*8.,0)).clean()
+    # The unrefined split is valid. UnifySameDomain (.clean()) can corrupt
+    # the rear shell's curved slot faces; preserve the exact raw BRep.
+    halves=tuple(body.intersect(box(130.,16.,130.,0,s*8.,0))
                  for s in (-1,1))
+    if not all(s.isValid() and len(s.Solids())==1 for s in halves):
+        raise ValueError("Invalid raw rotor split")
+    return halves
 
 def lever():
     # The flat lever lives entirely outside the rotating track (Y17..20).
@@ -148,8 +153,8 @@ def fixed_latch():
 
 def guard():
     # Covers the moving mouth only. Outside the R56 rotor swept envelope.
-    # Mouth centre rotates from +35deg to -145deg; guard covers theta 20..165.
-    angles=[math.radians(TILT-a) for a in range(20,166)]
+    # Mouth centre rotates from +35deg to -145deg; guard covers theta 20..164.
+    angles=[math.radians(TILT-a) for a in range(20,165)]
     xy=[(GUARD_OUT*math.cos(a),GUARD_OUT*math.sin(a)) for a in angles]
     xy += [(GUARD_R*math.cos(a),GUARD_R*math.sin(a)) for a in reversed(angles)]
     return cq.Workplane("XZ").polyline(xy).close().extrude(16.,both=True).val()
