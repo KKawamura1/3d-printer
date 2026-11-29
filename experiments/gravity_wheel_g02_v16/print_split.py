@@ -117,7 +117,7 @@ def guide_parts(side):
     return *halves,support
 
 def proposed_print_parts():
-    front,rear=d.rotor_halves()
+    front,rear=d.rotor_halves(print_relief=True)
     plate,pin=lever_parts()
     arc,support=guard_parts()
     parts={"rotor_front":(front,90,1),"rotor_rear":(rear,-90,1),
@@ -185,6 +185,25 @@ def checks():
                 ball=cq.Solid.makeSphere(d.BALL_R,d.vec(*p),angleDegrees1=-90)
                 result[f"guide_ball_{name}_{i}_{offset}"]=all(
                     s.intersect(ball).Volume()<.1 for s in (a,b,stand))
+    # Conical pin relief is a subtraction only. Check new rotor solids and
+    # all lever strokes; the old assembly checks remain a separate gate.
+    original=d.rotor_halves()
+    relief=tuple(parts[k][0] for k in ("rotor_front","rotor_rear"))
+    result["relief_only_removes_material"]=all(
+        new.cut(old).Volume()<.1 for old,new in zip(original,relief))
+    result["relief_does_not_change_front"]=original[0].cut(relief[0]).Volume()<.1
+    rotor=relief[0].fuse(relief[1])
+    for a in range(0,21,2):
+        result[f"split_lever_rotor_clear_{a}"]=all(
+            rotor.intersect(d.rot(s,a,d.PIVOT)).Volume()<.1 for s in (plate,pin))
+    for side,name,angle in ((1,"entry",0.),(-1,"exit",180.)):
+        stationary=parts[name+"_guide_front"][0].fuse(
+            parts[name+"_guide_rear"][0],arc)
+        obstacle=stationary.fuse(d.rotor_at(rotor,angle))
+        for r in range(42,81,2):
+            for offset in (0.,-.70 if side>0 else .70):
+                result[f"new_handoff_{name}_{r}_{offset}"]=obstacle.intersect(
+                    d.rotor_at(d.ball(float(r),offset),angle)).Volume()<.1
     # Full stationary-part collision matrix (not just V16E fixture geometry).
     fixed={k:v[0] for k,v in parts.items() if k.startswith(("bearing_","entry_","exit_","guard_"))}
     for i,(n,s) in enumerate(fixed.items()):
