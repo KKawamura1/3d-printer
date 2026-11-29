@@ -133,6 +133,17 @@ def checks():
     for a in range(0,360,10):
         for name in ("stand_front","stand_rear","guard_mount","entry_adapter","exit_adapter"):
             result[f"hardware_{a}_{name}"]=parts[name].intersect(d.rotor_at(hardware,a)).Volume()<.1
+    # Worst nominal axial play: the rotor may touch a small thrust face,
+    # but the large rotor/lever surfaces must not enter either stand.
+    travel=AXIAL_FACE-16.
+    for shift in (-travel,travel):
+        shifted_sweep=sweep.translate((0,shift,0))
+        for name in ("stand_front","stand_rear"):
+            result[f"axial_sweep_{shift}_{name}"]=parts[name].intersect(shifted_sweep).Volume()<.1
+        for a in range(0,360,15):
+            h=d.rotor_at(hardware,a).translate((0,shift,0))
+            result[f"axial_hardware_{shift}_{a}"]=all(
+                parts[name].intersect(h).Volume()<.1 for name in ("stand_front","stand_rear"))
     shaft=axle()
     for name in ("stand_front","stand_rear"):
         result["shaft_clear_"+name]=parts[name].intersect(shaft).Volume()<.1
