@@ -1,0 +1,15 @@
+{
+  "version": "WM01-V3",
+  "auto": true,
+  "command": [
+    "python",
+    "-m",
+    "parts.whiteboard_marker_rack.design",
+    "--out",
+    "{out}"
+  ],
+  "stl": [
+    "WM01-V3.stl"
+  ],
+  "timeout": 1200
+}
