@@ -26,7 +26,7 @@ RELIEF = 1.
 BALL_R = BALL_TRACK.ball_diameter / 2
 TILT = 35.
 PIVOT = (30., 18.)
-TRIGGER = (20., 0.)
+TRIGGER = (21., 0.)
 PAWL = (30., -6.)
 COUNTER = (10., 18.)
 FIXED_PIN = (30., -11.)
@@ -117,7 +117,7 @@ def lever():
     # Only its rounded trigger finger extends into the blind end.
     links=[capsule(PIVOT,p,2.7,17.,20.) for p in (TRIGGER,PAWL,COUNTER)]
     s=links[0].fuse(*links[1:]).fuse(cyl(6.,3.,COUNTER[0],17.,COUNTER[1]))
-    s=s.fuse(cyl(TRIGGER_R,21.,TRIGGER[0],-1.,TRIGGER[1]))
+    s=s.fuse(cyl(TRIGGER_R,23.,TRIGGER[0],-3.,TRIGGER[1]))
     s=s.fuse(cyl(PAWL_R,7.,PAWL[0],19.,PAWL[1]))
     return s.cut(cyl(2.45,5.,PIVOT[0],16.,PIVOT[1])).clean()
 
@@ -135,7 +135,7 @@ def fixed_latch():
     plate=(capsule((0.,0.),p,5.,28.,34.)
            .fuse(capsule((0.,0.),(0.,-64.),9.,28.,34.)))
     plate=plate.cut(cyl(BORE_R,8.,0,27.,0))
-    return plate.fuse(cyl(PIN_R,6.,p[0],22.,p[1])).clean()
+    return plate.fuse(cyl(PIN_R,4.,p[0],24.,p[1])).clean()
 
 def guard():
     # Covers the moving mouth only. Outside the R56 rotor swept envelope.
@@ -200,6 +200,25 @@ def checks():
     result["fixed_guides_and_guard_outside_sweep"] = all(
         sweep.intersect(fixed[k]).Volume()<.1
         for k in ("entry_guide","exit_guide","guard"))
+    # Keep the latch pin axially separate from the pivot/return hardware
+    # throughout a revolution, not just at the initial position.
+    hardware = pivot_pin().fuse(return_stop())
+    result["fixed_pin_axially_clear_of_hardware"] = hardware.BoundingBox().ymax <= 23.01
+    result["fixed_fixture_clear_of_hardware_sweep"] = all(
+        fixed["fixed_latch"].intersect(rotor_at(hardware,a)).Volume()<.05
+        for a in range(0,360,5))
+    # A centered sphere crossing the actual rotor-to-guide gap must not hit
+    # a shell, lip, or guard at either intended indexed orientation.
+    for a,guide_name in ((0.,"entry_guide"),(180.,"exit_guide")):
+        obstacles=rotor_at(assembled,a).fuse(fixed[guide_name]).fuse(fixed["guard"])
+        for x in range(42,81,2):
+            result[f"handoff_{guide_name}_{x}"] = obstacles.intersect(
+                rotor_at(ball(float(x)),a)).Volume()<.1
+    # Check the sign of the gravity return moment near the entry index.
+    com=l.Center()
+    result["gravity_return_near_entry"] = all(
+        rotated_point((com.x-PIVOT[0],com.z-PIVOT[1]),a-TILT)[0]<0
+        for a in (-10.,0.,10.))
     result["guard_does_not_hit_fixed_guides"] = all(
         fixed["guard"].intersect(fixed[k]).Volume()<.1
         for k in ("entry_guide","exit_guide"))
