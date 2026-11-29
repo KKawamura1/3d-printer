@@ -1,0 +1,148 @@
+"""WM01: print with the flat board-facing back on the bed (Z=0)."""
+from dataclasses import dataclass, asdict
+from pathlib import Path
+import argparse, json, math, hashlib, struct
+import cadquery as cq
+
+PART_ID = 'WM01-V1'
+
+@dataclass(frozen=True)
+class Rack:
+    marker_length: float = 130.
+    marker_diameter: float = 20.  # maximum capped envelope, not measured
+    exposed: float = 50.
+    clearance: float = 2.0  # diametral
+    angle: float = 15.
+    cols: int = 3
+    rows: int = 4
+    wall: float = 2.4
+    web: float = 4.
+    back: float = 3.
+    entry: float = .8
+    header: float = 7.
+
+    def __post_init__(self):
+        if any(not math.isfinite(v) or v <= 0 for v in asdict(self).values()):
+            raise ValueError('Positive finite parameters required')
+        if not isinstance(self.cols,int) or not isinstance(self.rows,int):
+            raise ValueError('Integer grid required')
+        if not 5 <= self.angle <= 35 or not 25 <= self.exposed < self.marker_length-20:
+            raise ValueError('Invalid angle or grip length')
+        if self.wall < self.entry+1.5 or self.web < 2*self.entry+1.5 or self.back < 2 or self.header < 6:
+            raise ValueError('Insufficient walls')
+        if max(self.width,self.height,self.depth)>180:
+            raise ValueError('Exceeds A1 mini nominal envelope')
+
+    @property
+    def radians(self): return math.radians(self.angle)
+    @property
+    def opening(self): return self.marker_diameter+self.clearance
+    @property
+    def projected(self): return self.opening/math.cos(self.radians)
+    @property
+    def depth(self):
+        return self.back+(self.marker_length-self.exposed)*math.cos(self.radians)+self.marker_diameter/2*math.sin(self.radians)
+    @property
+    def width(self): return 2*self.wall+self.cols*self.opening+(self.cols-1)*self.web
+    @property
+    def row_pitch(self): return self.projected+self.web
+    @property
+    def rear_height(self): return 2*self.wall+self.rows*self.projected+(self.rows-1)*self.web+self.header
+    @property
+    def height(self): return self.rear_height+self.depth*math.tan(self.radians)
+    def centers(self):
+        for row in range(self.rows):
+            for col in range(self.cols):
+                yield (-self.width/2+self.wall+self.opening/2+col*(self.opening+self.web), self.wall+self.projected/2+row*self.row_pitch)
+    def shift(self,z): return z*math.tan(self.radians)
+
+
+def rectangle(x,y,z,w,h):
+    return cq.Workplane('XY',origin=(x,y,z)).rect(w,h).val()
+
+
+def build(p=Rack(), *, label=PART_ID):
+    # Installed: print Y is up, print Z is outward. A rising centerline
+    # toward the opening means gravity pulls the marker toward the board.
+    body=cq.Solid.makeLoft([rectangle(0,p.rear_height/2+p.shift(z),z,p.width,p.rear_height) for z in (0,p.depth)],ruled=True)
+    body=cq.Workplane(obj=body).edges().fillet(.8).val()
+    for x,y in p.centers():
+        wires=[rectangle(x,y+p.shift(z),z,p.opening+2*flare,p.projected+2*flare) for z,flare in ((p.back,0),(p.depth-2,0),(p.depth,p.entry),(p.depth+1,p.entry))]
+        body=body.cut(cq.Solid.makeLoft(wires,ruled=True))
+    # Front header, clear of the slots and the board-contact face.
+    if label:
+        cutter=cq.Workplane('XY',origin=(0,p.rear_height+p.shift(p.depth)-p.header/2-p.wall/2,p.depth)).text(label,3.5,-.45,combine=False).val()
+        body=body.cut(cutter)
+    return body.clean()
+
+
+def checks(shape,p):
+    tol=1e-5
+    bb=shape.BoundingBox()
+    a=p.radians
+    axis=cq.Vector(0,math.sin(a),math.cos(a))
+    clear=[]; stopped=[]; oversize=[]; floors=[]
+    for x,y in p.centers():
+        r=p.marker_diameter/2
+        z=p.back+r*math.sin(a)+.1
+        start=cq.Vector(x,y+p.shift(z),z)
+        length=(p.depth-z)/math.cos(a)+p.marker_length
+        sweep=cq.Solid.makeCylinder(r,length,start,axis)
+        clear.append(shape.intersect(sweep).Volume()<tol)
+        stopped.append(shape.isInside(cq.Vector(x,y+p.shift(p.back-.2),p.back-.2)))
+        big=cq.Solid.makeCylinder(p.opening/2+.5,10,cq.Vector(x,y+p.shift(p.depth-12),p.depth-12),axis)
+        oversize.append(shape.intersect(big).Volume()>tol)
+        floors.append(shape.isInside(cq.Vector(x,y,.5)))
+    return dict(valid_brep=shape.isValid(),one_solid=len(shape.Solids())==1,
+                fits_a1_mini=max(bb.xlen,bb.ylen,bb.zlen)<=180,
+                flat_back=abs(bb.zmin)<tol and all(floors),
+                slot_sweep_clear=all(clear),blind_stops=all(stopped),
+                oversize_negative=all(oversize),gravity_direction=p.shift(p.depth)>0)
+
+
+def remove_collapsed_triangles(path):
+    # OCC fillet pole facets can collapse at float32 STL precision.
+    # Remove only zero-area facets with duplicate vertices, then verify mesh.
+    raw=path.read_bytes()
+    n=struct.unpack_from('<I',raw,80)[0]
+    if len(raw)!=84+50*n:
+        raise ValueError('Expected binary STL')
+    triangles=[]
+    for i in range(n):
+        tri=raw[84+50*i:134+50*i]
+        v=struct.unpack('<12fH',tri)[3:12]
+        if len({tuple(v[j:j+3]) for j in (0,3,6)})==3:
+            triangles.append(tri)
+    path.write_bytes(raw[:80]+struct.pack('<I',len(triangles))+b''.join(triangles))
+    return n-len(triangles)
+
+
+def export(out,p=Rack()):
+    out=Path(out);out.mkdir(parents=True,exist_ok=True)
+    # Non-default inputs are an explicitly unversioned sizing trial.
+    # Never publish them with the canonical immutable revision's label.
+    label=PART_ID if p==Rack() else 'WM01-TRIAL'
+    shape=build(p,label=label); result=checks(shape,p)
+    if not all(result.values()): raise RuntimeError(result)
+    stl=out/(label+'.stl'); step=out/(label+'.step')
+    cq.exporters.export(shape,str(stl),tolerance=.03,angularTolerance=.15)
+    removed=remove_collapsed_triangles(stl)
+    cq.exporters.export(shape,str(step))
+    from brickcad.verify import mesh_check
+    mesh=mesh_check(stl)
+    report=dict(schema_version=1,kind='whiteboard_marker_rack',passed=all(result.values()) and mesh['passed'],
+                version=label,parameters=asdict(p),checks=result,mesh=mesh,physical_fit_validated=False,
+                source_sha256=hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
+                dimensions_mm=[p.width,p.height,p.depth],collapsed_stl_triangles_removed=removed,
+                limitations=['Marker envelope unmeasured; gravity/friction and slicing unverified.',
+                             'Flat mounting back only; magnetic attachment not designed or validated.'])
+    (out/'report.json').write_text(json.dumps(report,indent=2)+'\n')
+    if not report['passed']: raise RuntimeError(report)
+    return report
+
+
+if __name__=='__main__':
+    parser=argparse.ArgumentParser();parser.add_argument('--out',type=Path,required=True)
+    for key,value in asdict(Rack()).items():
+        parser.add_argument('--'+key.replace('_','-'),type=type(value),default=value)
+    args=vars(parser.parse_args());out=args.pop('out');export(out,Rack(**args))
