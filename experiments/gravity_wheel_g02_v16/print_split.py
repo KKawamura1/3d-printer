@@ -6,6 +6,7 @@ interface. Remaining fixture orientations are intentionally unchanged until
 the layer audit shows which interfaces need splitting.
 """
 import math
+import cadquery as cq
 from . import design as d, mounts as m
 
 TRIGGER_SOCKET_R=2.5
@@ -64,6 +65,57 @@ def bearing_parts(side):
         m.cone(0.,side*m.BEARING_Y)).clean()
     return plate,support
 
+def guide_half_wire(x,z,a,sign):
+    """Half of the shared nominal circular passage, open at the split plane.
+
+    Sweep the closed C-profile directly; avoid cutting a complicated
+    multi-loft tube in half, which left non-watertight tessellations.
+    """
+    w=cq.Workplane(cq.Plane(origin=(x,0,z),xDir=(0,1,0),
+                            normal=(math.cos(a),0,math.sin(a))))
+    r=d.BALL_TRACK.radius
+    h=d.HALF_WIDTH
+    return (w.moveTo(0,-h).lineTo(sign*h,-h).lineTo(sign*h,h)
+            .lineTo(0,h).lineTo(0,r).threePointArc((sign*r,0),(0,-r))
+            .close().val())
+
+GUIDE_PRINT_STATIONS=8
+
+def guide_parts(side):
+    a=math.radians(d.TILT)
+    stations=[(s*math.cos(a),s*math.sin(a),a) for s in (54.,65.)]
+    stations.extend(m.path(i/GUIDE_PRINT_STATIONS) for i in range(GUIDE_PRINT_STATIONS+1))
+    halves=[]
+    x=m.GUIDE_FOOT_X*side
+    low=None
+    for sign in (-1,1):
+        shape=cq.Solid.makeLoft([guide_half_wire(*p,sign) for p in stations],
+                                 ruled=True).cut(d.cyl(d.GUARD_R,34.,0.,-17.,0.)).clean()
+        if side<0:
+            shape=d.rot(shape,180.)
+        z=shape.intersect(d.box(10.,40.,200.,x,0.,0.)).BoundingBox().zmin
+        if low is None:
+            low=z
+        elif abs(z-low)>.01:
+            raise ValueError("Asymmetric guide halves")
+        # Tab extends through the full print thickness, no cantilever at
+        # its root. Its top is 2.5mm above the local outer lower bound.
+        shape=shape.fuse(d.box(10.,16.,9.5,x,sign*8.,low-2.25)).clean()
+        halves.append(shape)
+    # Widen the stand below the socket, not inside it: the side walls
+    # then have continuous material beneath them. Open top throughout.
+    seat=low-2.
+    start=low-7.2
+    ramp0=start-4.
+    ramp=cq.Solid.makeLoft([
+        cq.Workplane("XY",origin=(x,0,ramp0)).rect(18.,30.).val(),
+        cq.Workplane("XY",origin=(x,0,start)).rect(18.,36.5).val()],ruled=True)
+    support=(m.foot(x,0.).fuse(m.post(x,0.,ramp0+.15,18.,30.))
+             .fuse(ramp).fuse(d.box(18.,36.5,seat-start+.15,x,0.,(seat+start-.15)/2))
+             .cut(d.box(10.5,32.5,5.5,x,0.,low-4.25))
+             .cut(*halves).cut(m.cone(x,0.)).clean())
+    return *halves,support
+
 def proposed_print_parts():
     front,rear=d.rotor_halves()
     plate,pin=lever_parts()
@@ -79,9 +131,11 @@ def proposed_print_parts():
         bearing,support=bearing_parts(side)
         parts["bearing_"+name]=(bearing,-90*side,1)
         parts["bearing_support_"+name]=(support,0,1)
-    for name,shape in m.fixed_parts().items():
-        if name in ("entry_adapter","exit_adapter"):
-            parts[name]=(shape,0,1)
+    for side,name in ((1,"entry"),(-1,"exit")):
+        front,rear,support=guide_parts(side)
+        parts[name+"_guide_front"]=(front,90,1)
+        parts[name+"_guide_rear"]=(rear,-90,1)
+        parts[name+"_guide_support"]=(support,0,1)
     return parts
 
 def checks():
@@ -100,7 +154,7 @@ def checks():
     # Pin flange must not enter the stationary latch fixture or other
     # rotation hardware. Its fit/retention must be established physically.
     for a in range(0,360,10):
-        for name in ("bearing_front","bearing_rear","bearing_support_front","bearing_support_rear","entry_adapter","exit_adapter"):
+        for name in ("bearing_front","bearing_rear","bearing_support_front","bearing_support_rear","entry_guide_front","entry_guide_rear","entry_guide_support","exit_guide_front","exit_guide_rear","exit_guide_support"):
             result[f"trigger_flange_clear_{a}_{name}"]=(
                 parts[name][0].intersect(d.rotor_at(pin,a)).Volume()<.1)
     sweep=d.cyl(d.R,32.,0.,-16.,0.)
@@ -118,4 +172,22 @@ def checks():
                 h=d.rotor_at(hardware,a).translate((0,shift,0))
                 result[f"bearing_hardware_{name}_{shift}_{a}"]=all(
                     s.intersect(h).Volume()<.1 for s in (bearing,support))
+    for side,name in ((1,"entry"),(-1,"exit")):
+        a,b,stand=guide_parts(side)
+        result["guide_halves_no_overlap_"+name]=a.intersect(b).Volume()<.1
+        result["guide_seat_no_overlap_"+name]=all(s.intersect(stand).Volume()<.1 for s in (a,b))
+        result["guide_outside_sweep_"+name]=all(s.intersect(sweep).Volume()<.1 for s in (a,b,stand))
+        # Check the real reduced-station loft, including the added tabs.
+        for i in range(33):
+            x,z,angle=m.path(i/32)
+            for offset in (0.,-.65):
+                p=(side*x-offset*math.sin(angle),0.,side*z+offset*math.cos(angle))
+                ball=cq.Solid.makeSphere(d.BALL_R,d.vec(*p),angleDegrees1=-90)
+                result[f"guide_ball_{name}_{i}_{offset}"]=all(
+                    s.intersect(ball).Volume()<.1 for s in (a,b,stand))
+    # Full stationary-part collision matrix (not just V16E fixture geometry).
+    fixed={k:v[0] for k,v in parts.items() if k.startswith(("bearing_","entry_","exit_","guard_"))}
+    for i,(n,s) in enumerate(fixed.items()):
+        for other,t in list(fixed.items())[i+1:]:
+            result[f"fixed_pair_{n}_{other}"]=s.intersect(t).Volume()<.1
     return result
