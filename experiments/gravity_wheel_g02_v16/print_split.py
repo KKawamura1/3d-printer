@@ -8,6 +8,7 @@ the layer audit shows which interfaces need splitting.
 import math
 import cadquery as cq
 from . import design as d, mounts as m
+from brickcad.course_contract import course_fit, RECEIVER_DEPTH_MM
 
 TRIGGER_SOCKET_R=2.5
 TRIGGER_BOSS_R=4.3
@@ -27,6 +28,33 @@ def lever_parts():
         d.cyl(TRIGGER_HEAD_R,1.5,x,20.,z)).clean()
     return plate,pin
 
+def support_foot(x,y):
+    """E31-05 receiver with self-supporting roof above its insertion zone.
+
+    Keep the proven socket, tube, bead, slots and entry chamfer unchanged
+    through z=4.75. Above that plane, shrink the square cavity and enlarge
+    the central tube envelope at 45 degrees until the annular void closes.
+    The original separate centre-bore cone is still cut by each caller.
+    Scoped to these support feet; do not change existing course parts.
+    """
+    p=course_fit(nx=2,ny=2,height_units=1,height=m.FOOT_H)
+    z0=-m.AXIS_HEIGHT
+    base=m.foot(x,y)
+    roof_h=5.5
+    # Preserve external footprint; raise the solid collar to cap the roof.
+    extra=(cq.Workplane("XY",origin=(x,y,z0+m.FOOT_H-.2))
+           .box(p.width,p.depth,11.5-m.FOOT_H+.2,
+                centered=(True,True,False)).edges("|Z").fillet(.8).val())
+    a,b=p.cavity_xy
+    bottom=z0+RECEIVER_DEPTH_MM
+    taper=cq.Solid.makeLoft([
+        cq.Workplane("XY",origin=(x,y,bottom)).rect(a,b).val(),
+        cq.Workplane("XY",origin=(x,y,bottom+roof_h))
+            .rect(a-2*roof_h,b-2*roof_h).val()],ruled=True)
+    tube=cq.Solid.makeCone(p.tube_radius,p.tube_radius+roof_h,roof_h,
+                           d.vec(x,y,bottom),d.vec(0,0,1))
+    return base.fuse(extra).cut(taper.cut(tube)).clean()
+
 def guard_parts():
     # A tab spanning the full print-face thickness is present on every
     # layer when the arc is printed flat. The pocket is open at the top of
@@ -34,7 +62,7 @@ def guard_parts():
     arc=d.fixed_parts()["guard"]
     tab=d.box(TAB_WIDTH,32.,6.,0.,0.,-61.)
     arc=arc.fuse(tab).clean()
-    support=m.foot(0.,0.).fuse(m.post(0.,0.,-59.,12.,12.)).cut(m.cone(0.,0.))
+    support=support_foot(0.,0.).fuse(m.post(0.,0.,-59.,12.,12.)).cut(m.cone(0.,0.))
     # Upper face of the post contacts the arc; clearance cut includes its
     # local shape as well as the tab. The open socket has a 5mm seat depth.
     pocket=d.box(TAB_WIDTH+2*TAB_CLEARANCE,14.,6.,0.,0.,-61.5)
@@ -59,7 +87,7 @@ def bearing_parts(side):
     plate=plate.fuse(d.cyl(6.,bhi-blo,0.,blo,0.)).cut(
         d.cyl(d.BORE_R,bhi-blo+2.,0.,blo-1.,0.)).clean()
     # Tongue bottom at z=-75; socket floor seats at exactly the same datum.
-    support=m.foot(0.,side*m.BEARING_Y).fuse(
+    support=support_foot(0.,side*m.BEARING_Y).fuse(
         m.post(0.,side*m.BEARING_Y,-63.,20.,18.)).cut(
         d.box(12.5,9.5,13.5,0.,y,-68.25)).cut(plate).cut(
         m.cone(0.,side*m.BEARING_Y)).clean()
@@ -110,7 +138,7 @@ def guide_parts(side):
     ramp=cq.Solid.makeLoft([
         cq.Workplane("XY",origin=(x,0,ramp0)).rect(18.,30.).val(),
         cq.Workplane("XY",origin=(x,0,start)).rect(18.,36.5).val()],ruled=True)
-    support=(m.foot(x,0.).fuse(m.post(x,0.,ramp0+.15,18.,30.))
+    support=(support_foot(x,0.).fuse(m.post(x,0.,ramp0+.15,18.,30.))
              .fuse(ramp).fuse(d.box(18.,36.5,seat-start+.15,x,0.,(seat+start-.15)/2))
              .cut(d.box(10.5,32.5,5.5,x,0.,low-4.25))
              .cut(*halves).cut(m.cone(x,0.)).clean())
@@ -204,6 +232,21 @@ def checks():
             for offset in (0.,-.70 if side>0 else .70):
                 result[f"new_handoff_{name}_{r}_{offset}"]=obstacle.intersect(
                     d.rotor_at(d.ball(float(r),offset),angle)).Volume()<.1
+    # Exact material equality in the entire insertion region, not merely
+    # equal dimensions. Do not introduce new material into the sockets.
+    for name,(x,y) in {
+        "guard_support":(0.,0.),
+        "bearing_support_front":(0.,-m.BEARING_Y),
+        "bearing_support_rear":(0.,m.BEARING_Y),
+        "entry_guide_support":(m.GUIDE_FOOT_X,0.),
+        "exit_guide_support":(-m.GUIDE_FOOT_X,0.),
+    }.items():
+        band=d.box(40.,40.,RECEIVER_DEPTH_MM,x,y,
+                   -m.AXIS_HEIGHT+RECEIVER_DEPTH_MM/2)
+        reference=m.foot(x,y).cut(m.cone(x,y)).intersect(band)
+        actual=parts[name][0].intersect(band)
+        result["e31_insertion_material_unchanged_"+name]=(
+            reference.cut(actual).Volume()<.01 and actual.cut(reference).Volume()<.01)
     # Full stationary-part collision matrix (not just V16E fixture geometry).
     fixed={k:v[0] for k,v in parts.items() if k.startswith(("bearing_","entry_","exit_","guard_"))}
     for i,(n,s) in enumerate(fixed.items()):
