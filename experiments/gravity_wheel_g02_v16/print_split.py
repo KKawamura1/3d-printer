@@ -5,6 +5,7 @@ flat, separately from its foot. Assembly contact is preserved; no new moving
 interface. Remaining fixture orientations are intentionally unchanged until
 the layer audit shows which interfaces need splitting.
 """
+import math
 from . import design as d, mounts as m
 
 TRIGGER_SOCKET_R=2.5
@@ -39,6 +40,30 @@ def guard_parts():
     support=support.cut(pocket).cut(arc).clean()
     return arc,support
 
+def bearing_parts(side):
+    """Print bearing/latch plate on its outer axial face, post upright.
+
+    The tongue is stationary, with an open-top socket and nominal lateral
+    clearance. Shaft and thrust-face locations are identical to V16E.
+    """
+    lo,hi=((-37.,-28.) if side<0 else (28.,37.))
+    blo,bhi=((-37.,-m.AXIAL_FACE) if side<0 else (m.AXIAL_FACE,37.))
+    y=side*32.5
+    plate=d.capsule((0.,0.),(0.,-64.),6.,lo,hi).fuse(
+        d.box(12.,9.,13.,0.,y,-68.5))
+    if side>0:
+        p=d.rotated_point(d.FIXED_PIN,-d.TILT)
+        plate=plate.fuse(d.capsule((0.,0.),p,5.,lo,hi)).fuse(
+            d.cyl(d.PIN_R,4.,p[0],24.,p[1]))
+    plate=plate.fuse(d.cyl(6.,bhi-blo,0.,blo,0.)).cut(
+        d.cyl(d.BORE_R,bhi-blo+2.,0.,blo-1.,0.)).clean()
+    # Tongue bottom at z=-75; socket floor seats at exactly the same datum.
+    support=m.foot(0.,side*m.BEARING_Y).fuse(
+        m.post(0.,side*m.BEARING_Y,-63.,20.,18.)).cut(
+        d.box(12.5,9.5,13.5,0.,y,-68.25)).cut(plate).cut(
+        m.cone(0.,side*m.BEARING_Y)).clean()
+    return plate,support
+
 def proposed_print_parts():
     front,rear=d.rotor_halves()
     plate,pin=lever_parts()
@@ -50,8 +75,12 @@ def proposed_print_parts():
            "joiner":(d.cyl(1.75,32.,0.,-16.,0.),90,4),
            "axle":(m.axle(),90,1),
            "guard_arc":(arc,90,1),"guard_support":(support,0,1)}
+    for side,name in ((-1,"front"),(1,"rear")):
+        bearing,support=bearing_parts(side)
+        parts["bearing_"+name]=(bearing,-90*side,1)
+        parts["bearing_support_"+name]=(support,0,1)
     for name,shape in m.fixed_parts().items():
-        if name!="guard_mount":
+        if name in ("entry_adapter","exit_adapter"):
             parts[name]=(shape,0,1)
     return parts
 
@@ -71,7 +100,22 @@ def checks():
     # Pin flange must not enter the stationary latch fixture or other
     # rotation hardware. Its fit/retention must be established physically.
     for a in range(0,360,10):
-        for name in ("stand_front","stand_rear","entry_adapter","exit_adapter"):
+        for name in ("bearing_front","bearing_rear","bearing_support_front","bearing_support_rear","entry_adapter","exit_adapter"):
             result[f"trigger_flange_clear_{a}_{name}"]=(
                 parts[name][0].intersect(d.rotor_at(pin,a)).Volume()<.1)
+    sweep=d.cyl(d.R,32.,0.,-16.,0.)
+    axle=m.axle()
+    hardware=d.pivot_pin().fuse(d.return_stop())
+    for side,name in ((-1,"front"),(1,"rear")):
+        bearing,support=bearing_parts(side)
+        result["bearing_socket_clear_"+name]=bearing.intersect(support).Volume()<.1
+        result["bearing_shaft_clear_"+name]=bearing.intersect(axle).Volume()<.1
+        for shift in (-(m.AXIAL_FACE-16.),0.,m.AXIAL_FACE-16.):
+            result[f"bearing_sweep_{name}_{shift}"]=all(
+                s.intersect(sweep.translate((0,shift,0))).Volume()<.1
+                for s in (bearing,support))
+            for a in range(0,360,15):
+                h=d.rotor_at(hardware,a).translate((0,shift,0))
+                result[f"bearing_hardware_{name}_{shift}_{a}"]=all(
+                    s.intersect(h).Volume()<.1 for s in (bearing,support))
     return result
