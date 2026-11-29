@@ -8,6 +8,7 @@ the layer audit shows which interfaces need splitting.
 from . import design as d, mounts as m
 
 TRIGGER_SOCKET_R=2.5
+TRIGGER_BOSS_R=4.3
 TRIGGER_HEAD_R=3.2
 TAB_WIDTH=8.
 TAB_DEPTH=5.
@@ -18,7 +19,8 @@ def lever_parts():
     # Remove the long downward-facing trigger and drill its seating socket.
     # Pin is inserted from the outside, with the flange against the lever.
     x,z=d.TRIGGER
-    plate=old.cut(d.cyl(TRIGGER_SOCKET_R,25.,x,-4.,z)).clean()
+    plate=old.fuse(d.cyl(TRIGGER_BOSS_R,3.,x,17.,z)).cut(
+        d.cyl(TRIGGER_SOCKET_R,25.,x,-4.,z)).clean()
     pin=d.cyl(d.TRIGGER_R,23.,x,-3.,z).fuse(
         d.cyl(TRIGGER_HEAD_R,1.5,x,20.,z)).clean()
     return plate,pin
@@ -60,6 +62,7 @@ def checks():
     result={name+"_valid":s.isValid() and len(s.Solids())==1
             for name,(s,_,_) in parts.items()}
     lever=plate.fuse(pin)
+    result["trigger_socket_wall_at_least_1_6mm"]=TRIGGER_BOSS_R-TRIGGER_SOCKET_R>=1.6
     result["original_lever_material_preserved"]=d.lever().cut(lever).Volume()<.1
     result["trigger_pin_plate_no_volume_overlap"]=pin.intersect(plate).Volume()<.1
     result["guard_original_surface_preserved"]=d.fixed_parts()["guard"].cut(arc).Volume()<.1
