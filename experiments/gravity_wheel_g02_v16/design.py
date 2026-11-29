@@ -103,7 +103,7 @@ def rotor_halves():
         slot=capsule(TRIGGER,rotated_point(TRIGGER,RELEASE,PIVOT),TRIGGER_R+.45,7.,17.)
         pivot_hole=cyl(2.25,9.,PIVOT[0],8.,PIVOT[1])
         # Rest stop for the gravity-return counterweight (nominal contact).
-        stop_hole=cyl(1.65,8.,10.,9.,9.)
+        stop_hole=cyl(1.65,8.,10.,9.,10.45)
         rear_cuts.extend(rot(s,a) for s in (slot,pivot_hole,stop_hole))
     for cut in rear_cuts:
         body=body.cut(cut)
@@ -126,7 +126,7 @@ def pivot_pin():
         cyl(3.5,2.,PIVOT[0],21.,PIVOT[1])).clean()
 
 def return_stop():
-    return cyl(1.55,11.,10.,9.,9.).fuse(cyl(3.,2.,10.,20.,9.)).clean()
+    return cyl(1.55,11.,10.,9.,10.45).fuse(cyl(3.,2.,10.,20.,10.45)).clean()
 
 def fixed_latch():
     # Rear fixture, fixed pin shares ONLY the pawl tip's axial plane.
@@ -153,8 +153,11 @@ def guide():
     return raw.cut(cyl(GUARD_R,34.,0,-17.,0)).cut(passage).clean()
 
 def fixed_parts():
-    return {"guard":guard(), "entry_guide":rot(guide(),-TILT),
-            "exit_guide":rot(guide(),180-TILT), "fixed_latch":fixed_latch()}
+    entry,exit=rot(guide(),-TILT),rot(guide(),180-TILT)
+    # Trim intersecting fixed shells at the handoff; check ball passage separately.
+    shroud=guard().cut(entry).cut(exit).clean()
+    return {"guard":shroud, "entry_guide":entry,
+            "exit_guide":exit, "fixed_latch":fixed_latch()}
 
 def rotor_at(s,a):
     return rot(s,a-TILT)
