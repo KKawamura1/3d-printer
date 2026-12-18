@@ -11,11 +11,25 @@
       "source": "user caliper measurement, one marker",
       "quality": "measured",
       "values": {
-        "length_capped": 130.10,
+        "length_capped": 130.1,
         "diameter_max_capped_tip_end": 19.42,
         "diameter_grip": 15.66
       },
-      "not_measured": ["cap length", "rear-end diameter", "mass", "variation across colors"]
+      "not_measured": [
+        "cap length",
+        "rear-end diameter",
+        "mass",
+        "variation across colors"
+      ]
+    },
+    {
+      "item": "Other household whiteboard markers (JIAWEI JW-528, 2.8 mm write-width markers, eraser-cap markers; 5 pens photographed)",
+      "source": "user measurement (length) and user visual comparison (diameter)",
+      "quality": "measured_length_visual_diameter",
+      "values": {
+        "length_capped_longest": 145.77
+      },
+      "notes": "User judged none thicker than the Amazon Basics marker (19.42); diameters not individually measured. Not used to change WM01-V4 geometry: with V4 depth the longest pen is inserted 80.1 and exposed 65.7 (centre of mass by length inside the slot; not a physical check)."
     },
     {
       "item": "Mikankawa rubber-coated magnet, D43 mm, M6 male stud, 8.5 kg nominal, 2 pcs with nut, spring washer, flat washer (purchased 2026-12-01)",
