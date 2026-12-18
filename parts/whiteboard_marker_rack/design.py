@@ -4,12 +4,15 @@ from pathlib import Path
 import argparse, json, math, hashlib, struct
 import cadquery as cq
 
-PART_ID = 'WM01-V3'
+PART_ID = 'WM01-V4'
 
 @dataclass(frozen=True)
 class Rack:
-    marker_length: float = 130.
-    marker_diameter: float = 20.  # maximum capped envelope, not measured
+    # User caliper measurement 2026-12-18 (measurements/2026-12-18-wm01-hardware.json):
+    # capped length 130.10, capped maximum 19.42 (cap/tip end), grip 15.66.
+    # One cylindrical envelope at the capped maximum is used along the slot.
+    marker_length: float = 130.1
+    marker_diameter: float = 19.42
     exposed: float = 50.
     clearance: float = 2.0  # diametral
     angle: float = 15.
@@ -26,12 +29,12 @@ class Rack:
     front_band: float = 6.
     # Mikankawa 43 mm rubber-coated M6 male-stud magnet, two pieces.
     magnet_diameter: float = 43.
-    magnet_thickness: float = 6.  # assumed until measured
+    magnet_thickness: float = 6.  # public listings of equivalent 43 mm/8.5 kg parts; unmeasured
     stud_diameter: float = 6.
-    stud_length: float = 14.  # assumed exposed threaded length
+    stud_length: float = 15.  # M6x15 per equivalent listings; unmeasured
     screw_clearance: float = .6  # diametral
-    washer_diameter: float = 13.  # provisional hardware envelope
-    washer_stack: float = 2.
+    washer_diameter: float = 13.  # envelope over M6 flat (~12) and spring (~12.2) washers
+    washer_stack: float = 3.1  # supplied flat (~1.6) + spring (~1.5) washer, standard-size estimate
     nut_height: float = 5.
     tool_radius: float = 8.  # wrench head clearance at nut
     mount_pad: float = 4.5
@@ -250,8 +253,8 @@ def export(out,p=Rack()):
                 source_sha256=hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
                 dimensions_mm=[shape.BoundingBox().xlen,shape.BoundingBox().ylen,shape.BoundingBox().zlen],magnet_center_spacing_mm=p.magnet_spacing,magnet_assembly_height_mm=p.magnet_spacing+p.magnet_diameter,collapsed_stl_triangles_removed=removed,
                 solid_volume_mm3=shape.Volume(),solid_pla_mass_g=shape.Volume()*.00124,
-                limitations=['Marker envelope unmeasured; gravity/friction and slicing unverified.',
-                             'M6 hardware envelope provisional; exposed thread length, washers, nut, wrench fit, loosening, load and peel strength unvalidated. Adult-only prototype until hardware is secured/covered and physical tests pass.'])
+                limitations=['Marker envelope from one user caliper measurement (single max diameter used along the slot); gravity/friction, grip and slicing unverified.',
+                             'M6 hardware from equivalent-product listings and standard washer/nut sizes, unmeasured; exposed thread length, washers, nut, wrench fit, loosening, load and peel strength unvalidated. Adult-only prototype until hardware is secured/covered and physical tests pass.'])
     (out/'report.json').write_text(json.dumps(report,indent=2)+'\n')
     if not report['passed']: raise RuntimeError(report)
     return report

@@ -12,9 +12,10 @@ class RackTests(unittest.TestCase):
     def test_default_geometry(self):
         self.assertEqual(len(list(self.p.centers())),12)
         self.assertTrue(all(checks(self.shape,self.p).values()))
-        self.assertAlmostEqual(self.p.width,75.4)
+        self.assertAlmostEqual(self.p.width,73.66)
+        self.assertAlmostEqual(self.p.opening,21.42)
         self.assertGreater(self.p.shift(self.p.depth),0)
-        # Keep the reinforced V3 below ~52% of V1 solid volume.
+        # Keep the reinforced V3/V4 below ~52% of V1 solid volume.
         self.assertLess(self.shape.Volume(),140000.)
 
     def test_mikankawa_mounts(self):
@@ -34,7 +35,7 @@ class RackTests(unittest.TestCase):
         self.assertTrue(all(checks(build(p,label='WM01-TRIAL'),p).values()))
 
     def test_reject_invalid_params(self):
-        for kwargs in ({'angle':-15},{'exposed':120},{'web':2},{'side_window_fraction':.99},{'rows':10},{'stud_length':10},{'mount_offset':5}):
+        for kwargs in ({'angle':-15},{'exposed':120},{'web':2},{'side_window_fraction':.99},{'rows':10},{'stud_length':10},{'washer_stack':6},{'mount_offset':5}):
             with self.subTest(kwargs=kwargs), self.assertRaises(ValueError):
                 replace(self.p,**kwargs)
 

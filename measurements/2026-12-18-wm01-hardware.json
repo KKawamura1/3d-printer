@@ -1,0 +1,40 @@
+{
+  "schema_version": 1,
+  "units": "mm",
+  "as_of": "2026-12-18",
+  "part": "WM01",
+  "adopted_in": "WM01-V4",
+  "issue": "https://github.com/KKawamura1/3d-printer/issues/101",
+  "items": [
+    {
+      "item": "Amazon Basics low-odor chisel-tip dry-erase marker, 12-pack assorted (purchased 2026-12-01)",
+      "source": "user caliper measurement, one marker",
+      "quality": "measured",
+      "values": {
+        "length_capped": 130.10,
+        "diameter_max_capped_tip_end": 19.42,
+        "diameter_grip": 15.66
+      },
+      "not_measured": ["cap length", "rear-end diameter", "mass", "variation across colors"]
+    },
+    {
+      "item": "Mikankawa rubber-coated magnet, D43 mm, M6 male stud, 8.5 kg nominal, 2 pcs with nut, spring washer, flat washer (purchased 2026-12-01)",
+      "source": "public listings of equivalent 43 mm / M6 / 8.5 kg rubber pot magnets (RS Eclipse, magnet4sale); not the Mikankawa listing",
+      "quality": "estimate_unmeasured",
+      "values": {
+        "magnet_diameter": 43.0,
+        "magnet_thickness": 6.0,
+        "stud_length": 15.0
+      }
+    },
+    {
+      "item": "Supplied M6 nut and washers",
+      "source": "standard M6 sizes (hex nut ~5 thick / 10 across flats, flat washer ~12 OD x 1.6, spring washer ~12.2 OD x 1.5)",
+      "quality": "estimate_unmeasured",
+      "values": {
+        "nut_height": 5.0,
+        "washer_stack_flat_plus_spring": 3.1
+      }
+    }
+  ]
+}
