@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "as_of": "2026-12-19",
+  "part": "WM01-V4",
+  "issue": "https://github.com/KKawamura1/3d-printer/issues/101",
+  "source": "user report after first print and installation (photos in chat, not stored)",
+  "print": {
+    "stl": "WM01-V4.stl from CAD preview and print artifacts run 50311404986",
+    "printer": "not reported (project target: Bambu Lab A1 mini)",
+    "material": "not reported (white filament, presumed PLA)",
+    "slicer_settings": "not reported",
+    "supports": "not reported",
+    "observed_defects": ["light stringing inside side windows, removed by hand before assembly"]
+  },
+  "assembly": {
+    "magnets": "Mikankawa D43 M6 rubber-coated, 2 pcs, stud through tab from back; flat washer, spring washer, nut on front",
+    "stud_protrusion_beyond_nut": "slight, not measured; user judged acceptable"
+  },
+  "installation": "steel whiteboard, near right frame edge; 12 markers (Amazon Basics + one other black) loaded cap-out",
+  "observations": {
+    "gravity_slide": "little perceptible sliding: by the time the centre of mass is inside the rack the marker is almost fully inserted; friction is not high",
+    "markers_backing_out": "none observed",
+    "slot_clearance": "user: just right",
+    "rack_peel_on_withdrawal": "none observed",
+    "usability": "user: good",
+    "long_term_creep_or_slip": "not reported"
+  },
+  "child_use": "not yet assessed; exposed nut/thread on front side remain uncovered",
+  "physical_fit_validated": false,
+  "notes": "Single installation, first-day observations. Not a load, durability or child-safety validation."
+}
