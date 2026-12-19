@@ -20,3 +20,7 @@ python -m parts.whiteboard_marker_rack.design --out build/wm01-trial --marker-le
 ```
 
 通常生成は WM01-V4.stl / STEP と report.json。CLIの値を変えた生成は WM01-TRIAL として区別し、採用時にはデフォルトと PART_ID、cad-build.json の version / stl を同時に更新する。試作同士も条件ごとに別ディレクトリへ保存する。
+
+## 実機記録
+
+- 2026-12-19 WM01-V4 初回印刷・設置（`measurements/2026-12-19-wm01-v4-first-use.json`）。12本満載でペンの飛び出し・ラックの剥がれなし、すき間はちょうど良い、使い勝手良好との報告。重力で奥へ滑る感覚はほとんどない（重心がラック内に入る時点でほぼ奥まで差し込まれているため）。長期のずれ、子どもの使用、露出ナットの保護は未評価。`physical_fit_validated=false` のまま。
